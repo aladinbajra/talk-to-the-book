@@ -68,8 +68,6 @@ npm run test:e2e
 
 Backend tests use a fresh in-memory database, temporary storage, deterministic test embeddings, real FAISS indices and simulated LLM responses. Browser tests start the production frontend on port 3720 and mock API responses on desktop and mobile. A real provider transaction and a real model download are separate checks.
 
-See [the verification record](docs/verification-2026-11-19.md).
-
 ## Original command-line tools
 
-The root-level ingest prompt, schema, chunking, embedding and runtime scripts remain available as a separate CLI workflow. Their setup and configuration are described in [QUICKSTART.md](QUICKSTART.md), [PROJECT_README.md](PROJECT_README.md) and [API_EXAMPLES.md](API_EXAMPLES.md). Install the root `requirements.txt` for those tools; it is separate from the web backend.
+The root-level ingest prompt, schema, chunking, embedding and runtime scripts remain available as a separate CLI workflow. Their setup and configuration are described in [QUICKSTART.md](QUICKSTART.md) and [API_EXAMPLES.md](API_EXAMPLES.md). Install the root `requirements.txt` for those tools; it is separate from the web backend.
