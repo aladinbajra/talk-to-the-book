@@ -2,6 +2,7 @@
 Query endpoint for asking questions about books.
 """
 
+import logging
 import time
 import uuid
 from typing import Any, Dict, List, Literal, Optional
@@ -12,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from app.core.metrics import (
     average_confidence_gauge,
-    generation_latency_seconds,
     query_count_total,
     query_latency_seconds,
     retrieval_latency_seconds,
@@ -121,8 +121,6 @@ async def query_book(request: QueryRequest, db: Session = Depends(get_db)):
 
     except Exception as e:
         query_count_total.labels(book_id=request.book_id, status="error").inc()
-        import logging
-
         db.rollback()
         logging.getLogger(__name__).exception("Book query failed")
         raise HTTPException(

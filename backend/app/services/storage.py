@@ -2,13 +2,11 @@
 Storage service for file management.
 """
 
-import os
 import re
+import shutil
 from pathlib import Path
-from typing import Optional
 
 import boto3
-from botocore.exceptions import ClientError
 
 from app.core.config import settings
 
@@ -74,8 +72,6 @@ class StorageService:
             if not book_dir.is_relative_to(root) or book_dir == root:
                 raise ValueError("Book directory is outside storage")
             if book_dir.exists():
-                import shutil
-
                 shutil.rmtree(book_dir)
 
         elif self.storage_type == "s3":

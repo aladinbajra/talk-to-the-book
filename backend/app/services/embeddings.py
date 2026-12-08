@@ -1,9 +1,10 @@
 """
-Embedding service for generating and managing embeddings.
+Embedding generation and vector indices.
 """
 
 import asyncio
 import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -14,6 +15,8 @@ import numpy as np
 
 from app.core.config import settings
 from app.services.chunker import Chunk
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=2)
@@ -45,7 +48,7 @@ class EmbeddingService:
         chunk_ids = [chunk.chunk_id for chunk in chunks]
 
         # Generate embeddings
-        print(f"Generating embeddings for {len(chunk_texts)} chunks...")
+        logger.info("Generating embeddings for %d chunks", len(chunk_texts))
         embeddings = await asyncio.to_thread(
             lambda: self._load_model().encode(
                 chunk_texts,
@@ -92,7 +95,7 @@ class EmbeddingService:
         embeddings_path = index_dir / f"{book_id}_embeddings.npz"
         np.savez_compressed(embeddings_path, embeddings=embeddings)
 
-        print(f"OK Saved index and embeddings for {book_id}")
+        logger.info("Saved index and embeddings for %s", book_id)
 
     def load_index(self, book_id: str):
         """Load FAISS index for a book."""

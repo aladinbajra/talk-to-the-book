@@ -10,7 +10,7 @@ function conversationTurns(messages) {
   return turns.filter(turn => turn.assistant).slice(-5)
 }
 
-export default function ChatPage({ bookId, title, onBack }) {
+export default function Conversation({ bookId, title, onBack }) {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)

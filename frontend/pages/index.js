@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import Head from 'next/head'
-import BooksList from '../components/BooksList'
-import ChatPage from '../components/ChatPage'
-import UploadPage from '../components/UploadPage'
+import Library from '../components/Library'
+import Conversation from '../components/Conversation'
+import UploadBook from '../components/UploadBook'
 
 export default function Home() {
   const [view, setView] = useState('books')
@@ -24,9 +24,9 @@ export default function Home() {
       <div className="main-column">
         <header className="topbar"><span>YOUR READING COMPANION</span><span className="topbar-note">Read. Question. Discover.</span></header>
         <main id="workspace" className={`workspace ${view === 'chat' ? 'chat-workspace' : ''}`}>
-          {view === 'books' && <BooksList onSelectBook={selected => { setBook(selected); setView('chat') }} onUpload={() => setView('upload')} />}
-          {view === 'upload' && <UploadPage onUploadComplete={() => setView('books')} onBack={() => setView('books')} />}
-          {view === 'chat' && book && <ChatPage key={book.book_id} bookId={book.book_id} title={book.title} onBack={() => setView('books')} />}
+          {view === 'books' && <Library onSelectBook={selected => { setBook(selected); setView('chat') }} onUpload={() => setView('upload')} />}
+          {view === 'upload' && <UploadBook onUploadComplete={() => setView('books')} onBack={() => setView('books')} />}
+          {view === 'chat' && book && <Conversation key={book.book_id} bookId={book.book_id} title={book.title} onBack={() => setView('books')} />}
         </main>
         <footer className="page-footer"><span>A little curiosity goes a long way.</span><span>Talk to the Book <span aria-hidden="true">↗</span></span></footer>
       </div>

@@ -3,9 +3,8 @@ Deterministic chunking service.
 """
 
 import hashlib
-import re
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 
 @dataclass
@@ -46,20 +45,6 @@ class Chunker:
         data = f"{book_id}:{start_loc}:{end_loc}"
         return hashlib.sha256(data.encode()).hexdigest()[:16]
 
-    def split_into_sentences(self, text: str) -> List[str]:
-        """Split text into sentences."""
-        # Simple sentence splitting
-        sentences = re.split(r"([.!?]+)\s+", text)
-        result = []
-        for i in range(0, len(sentences) - 1, 2):
-            if i + 1 < len(sentences):
-                result.append(sentences[i] + sentences[i + 1])
-            else:
-                result.append(sentences[i])
-        if len(sentences) % 2 == 1:
-            result.append(sentences[-1])
-        return [s.strip() for s in result if s.strip()]
-
     def chunk_text(
         self,
         text: str,
@@ -90,7 +75,6 @@ class Chunker:
                 word_pos = len(text[:char_pos].split())
                 chapter_boundaries[word_pos] = (ch_num, title)
 
-        chunk_index = 0
         current_pos = 0
 
         while current_pos < total_words:
@@ -154,6 +138,5 @@ class Chunker:
                 if chunk_end in chapter_boundaries
                 else max(current_pos + 1, chunk_end - self.overlap_words)
             )
-            chunk_index += 1
 
         return chunks

@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.db.models import Book, Chunk
 from app.main import app
 from app.services.chunker import Chunker
-from app.services.embedding_service import EmbeddingService
+from app.services.embeddings import EmbeddingService
 from app.services.ingest import IngestService
 from app.services.query import QueryService
 from app.services.text_processor import TextProcessor

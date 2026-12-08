@@ -1,1 +1,1 @@
-# Talk to the Book - Backend Application
+"""Talk to the Book backend."""

@@ -1,7 +1,8 @@
 """
-FastAPI main application for Talk to the Book.
+Talk to the Book API.
 """
 
+import logging
 import time
 from contextlib import asynccontextmanager
 
@@ -11,40 +12,25 @@ from fastapi.responses import JSONResponse
 
 from app.api import books, delete, feedback, ingest, query, upload
 from app.core.config import settings
-from app.core.logging import setup_logging
+from app.core.log_config import setup_logging
 from app.core.metrics import metrics_router
 from app.db.database import init_db
 
-# Setup logging
 setup_logging()
-
-# Metrics
-from prometheus_client import Counter, Gauge, Histogram
-
-from app.core.metrics import (
-    average_confidence_gauge,
-    feedback_positive_rate_gauge,
-    query_count_total,
-    query_latency_seconds,
-    unknown_rate_counter,
-)
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
-    # Startup
-    print("Initializing database...")
     await init_db()
-    print("Database initialized.")
+    logger.info("Database initialized")
     yield
-    # Shutdown
-    print("Shutting down...")
 
 
 app = FastAPI(
     title="Talk to the Book API",
-    description="Production-ready API for interactive book Q&A",
+    description="Ask questions about your books and read the cited passages.",
     version="1.0.0",
     lifespan=lifespan,
 )

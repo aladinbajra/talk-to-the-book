@@ -37,10 +37,6 @@ retrieval_latency_seconds = Histogram(
     "retrieval_latency_seconds", "Retrieval latency in seconds", ["book_id"]
 )
 
-generation_latency_seconds = Histogram(
-    "generation_latency_seconds", "Generation latency in seconds", ["book_id"]
-)
-
 # Router for metrics endpoint
 metrics_router = APIRouter()
 

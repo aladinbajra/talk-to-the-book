@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../services/api'
 
-export default function UploadPage({ onUploadComplete, onBack }) {
+export default function UploadBook({ onUploadComplete, onBack }) {
   const [file, setFile] = useState(null)
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)

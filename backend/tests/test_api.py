@@ -1,8 +1,7 @@
 """
-Integration tests for end-to-end flow.
+Tests for the basic API contract.
 """
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app

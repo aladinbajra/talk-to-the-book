@@ -5,22 +5,23 @@ Ingest service for processing books.
 import asyncio
 import json
 import logging
-import os
 import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict
-
-import numpy as np
 
 from app.core.config import settings
 from app.core.metrics import ingest_duration_seconds
 from app.db.database import SessionLocal
 from app.db.models import Book, Chunk
 from app.services.chunker import Chunker
-from app.services.embedding_service import EmbeddingService
+from app.services.embeddings import EmbeddingService
 from app.services.storage import StorageService
 from app.services.text_processor import TextProcessor
+
+logger = logging.getLogger(__name__)
+
+PROFILE_PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "book_profile.txt"
 
 
 class IngestService:
@@ -49,7 +50,7 @@ class IngestService:
             book.ingest_status = "parsing"
             db.commit()
 
-            print(f"[{book_id}] Step 1: Extracting text...")
+            logger.info("[%s] Extracting text", book_id)
             file_content = await self.storage_service.get_file(book.file_path)
 
             # Decrypt if needed
@@ -76,7 +77,7 @@ class IngestService:
             book.ingest_status = "chunking"
             db.commit()
 
-            print(f"[{book_id}] Step 2: Chunking text...")
+            logger.info("[%s] Chunking text", book_id)
             chapter_markers = self.text_processor.detect_chapters(text)
 
             chunker = Chunker(
@@ -108,17 +109,17 @@ class IngestService:
                 db.add(chunk_record)
 
             db.commit()
-            print(f"[{book_id}] Created {len(chunks)} chunks")
+            logger.info("[%s] Created %d chunks", book_id, len(chunks))
 
             # Step 3: Generate book profile using ingest prompt
-            print(f"[{book_id}] Step 3: Generating book profile...")
+            logger.info("[%s] Generating book profile", book_id)
             book_profile = await self._generate_book_profile(book_id, text, chunks)
 
             # Step 4: Generate embeddings
             book.ingest_status = "embedding"
             db.commit()
 
-            print(f"[{book_id}] Step 4: Generating embeddings...")
+            logger.info("[%s] Generating embeddings", book_id)
             await self.embedding_service.generate_and_index_embeddings(
                 book_id=book_id, chunks=chunks
             )
@@ -138,7 +139,7 @@ class IngestService:
                 duration
             )
 
-            print(f"[{book_id}] Ingest complete in {duration:.2f}s")
+            logger.info("[%s] Ingest complete in %.2fs", book_id, duration)
 
         except Exception:
             db.rollback()
@@ -149,7 +150,7 @@ class IngestService:
             ingest_duration_seconds.labels(book_id=book_id, status="error").observe(
                 time.time() - start_time
             )
-            logging.getLogger(__name__).exception("Book ingestion failed: %s", book_id)
+            logger.exception("Book ingestion failed: %s", book_id)
 
         finally:
             db.close()
@@ -158,16 +159,7 @@ class IngestService:
         self, book_id: str, text: str, chunks: list
     ) -> Dict[str, Any]:
         """Generate book profile using LLM."""
-        # Load master ingest prompt
-        candidates = [
-            Path(__file__).resolve().parents[3] / "master_ingest_prompt.txt",
-            Path(__file__).resolve().parents[2] / "master_ingest_prompt.txt",
-        ]
-        prompt_path = next((path for path in candidates if path.is_file()), None)
-        if prompt_path is None:
-            raise FileNotFoundError("master_ingest_prompt.txt not found")
-
-        master_prompt = prompt_path.read_text(encoding="utf-8")
+        profile_prompt = PROFILE_PROMPT.read_text(encoding="utf-8")
 
         # Truncate text if too long (keep first 50k chars for profile generation)
         text_sample = text[:50000] if len(text) > 50000 else text
@@ -186,14 +178,14 @@ class IngestService:
                 response = await client.chat.completions.create(
                     model=settings.DEFAULT_LLM_MODEL,
                     messages=[
-                        {"role": "system", "content": master_prompt},
+                        {"role": "system", "content": profile_prompt},
                         {
                             "role": "user",
-                            "content": f"Process this book:\n\n{text_sample}",
+                            "content": f"Book text:\n\n{text_sample}",
                         },
                     ],
                     temperature=0.1,
-                    max_tokens=16000,
+                    max_tokens=4000,
                     response_format={"type": "json_object"},
                 )
 

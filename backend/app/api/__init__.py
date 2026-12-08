@@ -1,1 +1,1 @@
-# API routes
+"""HTTP endpoints."""

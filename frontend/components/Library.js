@@ -3,7 +3,7 @@ import { api, statusLabels, processing } from '../services/api'
 
 const tones = ['clay', 'forest', 'sand', 'blue', 'plum', 'olive']
 
-export default function BooksList({ onSelectBook, onUpload }) {
+export default function Library({ onSelectBook, onUpload }) {
   const [books, setBooks] = useState(null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')

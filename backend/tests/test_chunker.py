@@ -2,8 +2,6 @@
 Tests for chunker determinism.
 """
 
-import pytest
-
 from app.services.chunker import Chunker
 
 

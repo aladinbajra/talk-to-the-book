@@ -4,19 +4,20 @@ Query service for processing user queries.
 
 import asyncio
 import json
+import logging
 import math
-import time
 from functools import lru_cache
 from typing import Any, Dict, List
 
 import faiss
-import numpy as np
 import openai
 
 from app.core.config import settings
 from app.db.database import SessionLocal
 from app.db.models import Book, Chunk
-from app.services.embedding_service import EmbeddingService
+from app.services.embeddings import EmbeddingService
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -154,7 +155,7 @@ class QueryService:
             return [chunk for chunk, score in chunk_scores]
 
         except Exception as e:
-            print(f"Reranking failed: {e}, using original order")
+            logger.warning("Reranking failed, using original order: %s", e)
             return chunks
 
     async def _generate_answer(
@@ -271,7 +272,6 @@ USER_QUESTION: {question}"""
 
     def _build_system_prompt(self, book_profile: Dict) -> str:
         """Build system prompt from book profile."""
-        profile = book_profile.get("book_profile", {})
         voice = book_profile.get("persona_and_voice", {})
 
         prompt = f"""You are a helpful assistant that answers questions about a specific book. You MUST answer ONLY using information from the provided book chunks. If the answer is not in the book, respond with the exact JSON: {{"answer": "UNKNOWN IN BOOK", "confidence": 0.0, "style_score": "unknown", "sources": [], "explanation": "The book does not contain information about this topic.", "notes": "UNKNOWN IN BOOK"}}.

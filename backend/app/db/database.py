@@ -22,7 +22,7 @@ Base = declarative_base()
 
 async def init_db():
     """Initialize database tables."""
-    from app.db import models
+    from app.db import models  # noqa: F401  (registers the tables)
 
     Base.metadata.create_all(bind=engine)
 

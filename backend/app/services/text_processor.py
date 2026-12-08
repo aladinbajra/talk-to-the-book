@@ -4,7 +4,7 @@ Text processing utilities for extracting text from various formats.
 
 import re
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 import ebooklib
 import pdfplumber
@@ -75,8 +75,6 @@ class TextProcessor:
         Detect chapters in text.
         Returns list of (chapter_number, chapter_title, start_char_position).
         """
-        chapters = []
-
         # Pattern 1: "Chapter 1", "Chapter 2", etc.
         pattern1 = re.compile(
             r"(?i)^\s*(?:chapter|ch\.?)\s*(\d+)[:.\s]*(.*?)$", re.MULTILINE
