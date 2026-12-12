@@ -1,15 +1,15 @@
 # Talk to the Book
 
-Ask questions about your own books and read the passages behind every answer.
+Turn your books into a searchable reading workspace. Ask questions, read the cited passages, and keep the highlights and notes you want to revisit.
 
 ## Features
 
 - Upload PDF, TXT and ePub files
-- Searchable library with processing status and retry
-- Conversations that cite the source passages
-- Answers that cannot be tied to a retrieved passage are reported as not found
-- Optional encryption of uploaded files at rest
-- Permanent deletion of a book together with its index and history
+- Resume each book’s conversation after you close the app
+- Open citations in the passage reader and search the full text for a word or phrase
+- Save passages with your own notes and export them as Markdown
+- Find relevant passages with local models, or connect OpenAI for generated answers with citations
+- Permanently delete a book, its index, conversations, and highlights
 
 ## Tech stack
 
@@ -43,7 +43,7 @@ docs/           API reference and deployment guide
 
 ## Getting started
 
-Requirements: Python 3.11+, Node.js 20.9+ and an OpenAI API key.
+Requirements are Python 3.11+ and Node.js 20.9+. An OpenAI API key is optional.
 
 ### Backend
 
@@ -52,7 +52,7 @@ python -m venv .venv
 # Activate .venv with the command for your shell.
 python -m pip install -r backend/requirements.txt
 cd backend
-# Copy .env.example to .env and set OPENAI_API_KEY.
+# To enable generated answers, copy .env.example to .env and set OPENAI_API_KEY.
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -66,12 +66,15 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:3000>. The first processed book downloads the embedding model.
+Open <http://localhost:3000> and add a book. The first use downloads the local
+embedding model and, when needed, a reranker. Without an OpenAI key, questions
+return relevant passages for you to inspect. With a key, book profiling and
+answer generation send selected book text to OpenAI.
 
 ### Docker
 
 ```sh
-# Set OPENAI_API_KEY in your shell or in a .env file next to docker-compose.yml.
+# Optionally set OPENAI_API_KEY in your shell or in a .env file next to docker-compose.yml.
 docker compose up --build
 ```
 
@@ -111,5 +114,5 @@ npm run test:e2e
 
 - Built for a single trusted user: the API has no authentication.
 - Book processing runs inside the API process, so a restart interrupts it.
-- Citation checks confirm where a passage came from, not that every generated
-  sentence follows from it.
+- Citation checks validate the passage IDs. Read the cited passages to evaluate
+  a generated answer’s interpretation.

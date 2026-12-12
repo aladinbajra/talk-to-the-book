@@ -3,7 +3,7 @@
 ## Docker Compose
 
 ```sh
-# Set OPENAI_API_KEY in your shell or in a .env file next to docker-compose.yml.
+# Optionally set OPENAI_API_KEY in your shell or in a .env file next to docker-compose.yml.
 docker compose up --build -d
 ```
 
@@ -22,7 +22,7 @@ add any other setting there.
 
 | Variable              | Default                             | Purpose                        |
 |-----------------------|-------------------------------------|--------------------------------|
-| `OPENAI_API_KEY`      | empty                               | Required to process and answer |
+| `OPENAI_API_KEY`      | empty                               | Enables generated answers and book profiling |
 | `DEFAULT_LLM_MODEL`   | `gpt-4o-mini`                       | Model used for answers         |
 | `DATABASE_URL`        | `sqlite:///./talk_to_the_book.db`   | SQLite or PostgreSQL           |
 | `STORAGE_TYPE`        | `local`                             | `local` or `s3`                |
@@ -47,3 +47,5 @@ access control, keep `/metrics` private and restrict `CORS_ORIGINS`.
 ## Backups
 
 Back up the storage directory, the database and the encryption key together.
+The database includes conversations and highlights. Existing installations
+create the highlights table on startup.

@@ -63,6 +63,25 @@ class Chunk(Base):
 
     # Relationships
     book = relationship("Book", back_populates="chunks")
+    highlight = relationship(
+        "Highlight", uselist=False, cascade="all, delete-orphan", back_populates="chunk"
+    )
+
+
+class Highlight(Base):
+    """A saved passage and its reader's note."""
+
+    __tablename__ = "highlights"
+
+    chunk_id = Column(
+        String, ForeignKey("chunks.chunk_id", ondelete="CASCADE"), primary_key=True
+    )
+    note = Column(Text, nullable=False, default="")
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    chunk = relationship("Chunk", back_populates="highlight")
 
 
 class Query(Base):

@@ -159,6 +159,9 @@ class IngestService:
         self, book_id: str, text: str, chunks: list
     ) -> Dict[str, Any]:
         """Generate book profile using LLM."""
+        if not settings.OPENAI_API_KEY.strip():
+            return {"book_profile": {}}
+
         profile_prompt = PROFILE_PROMPT.read_text(encoding="utf-8")
 
         # Truncate text if too long (keep first 50k chars for profile generation)

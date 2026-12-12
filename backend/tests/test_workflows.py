@@ -2,6 +2,7 @@ import json
 import sys
 from pathlib import Path
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import faiss
 import numpy as np
@@ -9,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.db.models import Book, Chunk
+from app.db.models import Book, Chunk, Highlight, Query
 from app.main import app
 from app.services.chunker import Chunker
 from app.services.embeddings import EmbeddingService
@@ -129,6 +130,128 @@ def test_upload_process_query_and_delete(offline_ai):
     assert not (Path(settings.STORAGE_PATH) / "books" / book_id).exists()
     assert not list(Path(settings.FAISS_INDEX_PATH).glob(f"{book_id}*"))
     assert client.get("/api/v1/books").json()["books"] == []
+
+
+def test_history_paginates_legacy_records_and_retries_preserve_one_turn(
+    offline_ai, isolated_database
+):
+    book_id = upload().json()["book_id"]
+    client.post("/api/v1/ingest/start", json={"book_id": book_id})
+    prefix = f"/api/v1/books/{book_id}"
+    with isolated_database() as db:
+        for turn_id in ("legacy-a", "legacy-b"):
+            db.add(
+                Query(
+                    query_id=turn_id,
+                    book_id=book_id,
+                    question=turn_id,
+                    response={"answer": "An answer from before this release."},
+                )
+            )
+        db.commit()
+    body = {
+        "book_id": book_id,
+        "question": "What helps plants?",
+        "request_id": str(uuid4()),
+    }
+    first = client.post("/api/v1/query", json=body)
+    assert first.status_code == 200
+    assert client.post("/api/v1/query", json=body).json() == first.json()
+    assert (
+        client.post(
+            "/api/v1/query", json={**body, "question": "Different?"}
+        ).status_code
+        == 409
+    )
+    assert client.get(prefix).json()["question_count"] == 3
+
+    cursor = None
+    ids = []
+    for _ in range(3):
+        params = {"limit": 1}
+        if cursor:
+            params["before"] = cursor
+        page = client.get(f"{prefix}/history", params=params).json()
+        ids.append(page["turns"][0]["query_id"])
+        cursor = page["next_cursor"]
+    assert ids == [first.json()["query_id"], "legacy-b", "legacy-a"]
+    assert cursor is None
+    assert (
+        client.get(f"{prefix}/history", params={"before": "missing"}).status_code == 404
+    )
+
+
+def test_browse_search_highlight_and_delete_covers_existing_passages(
+    offline_ai, isolated_database
+):
+    book_id = upload().json()["book_id"]
+    client.post("/api/v1/ingest/start", json={"book_id": book_id})
+    prefix = f"/api/v1/books/{book_id}/passages"
+    other_id = upload(filename="second-book.txt").json()["book_id"]
+    client.post("/api/v1/ingest/start", json={"book_id": other_id})
+    page = client.get(prefix, params={"limit": 1}).json()
+    assert page["passages"][0]["chapter"] == 1
+    assert page["next_offset"] == 1
+    page = client.get(prefix, params={"offset": page["next_offset"]}).json()
+    assert page["passages"][0]["chapter"] == 2
+    assert page["next_offset"] is None
+    assert not client.get(prefix, params={"q": "%"}).json()["passages"]
+    [passage] = client.get(prefix, params={"q": "HEALTHY SOIL"}).json()["passages"]
+    chunk_id = passage["chunk_id"]
+    assert (
+        client.get(f"/api/v1/books/{other_id}/passages/{chunk_id}").status_code == 404
+    )
+    detail = f"{prefix}/{chunk_id}"
+    assert client.get(detail).json()["text"] == passage["text"]
+    highlight = f"{detail}/highlight"
+    assert client.put(highlight, json={"note": " my first note "}).json() == {
+        "note": "my first note"
+    }
+    assert client.put(highlight, json={"note": "revised note"}).status_code == 200
+    [saved] = client.get(prefix, params={"saved": "true"}).json()["passages"]
+    assert saved["highlight"] == {"note": "revised note"}
+    assert client.delete(highlight).status_code == 204
+    assert client.get(detail).json()["highlight"] is None
+    assert client.put(highlight, json={}).status_code == 200
+    assert (
+        client.post("/api/v1/delete_book", json={"book_id": book_id}).status_code == 200
+    )
+    with isolated_database() as db:
+        assert db.get(Highlight, chunk_id) is None
+
+
+def test_without_an_api_key_follow_ups_retrieve_passages(monkeypatch):
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(settings, "TOP_K_RETRIEVAL", 1)
+    searches = []
+
+    class ContextEncoder(OfflineEncoder):
+        def encode(self, texts, **kwargs):
+            searches.extend(texts)
+            if texts == ["Why?"]:
+                return np.array([[0.0, 1.0, 0.0]], dtype="float32")
+            return super().encode(texts, **kwargs)
+
+    monkeypatch.setattr(EmbeddingService, "_load_model", lambda self: ContextEncoder())
+    book_id = upload().json()["book_id"]
+    client.post("/api/v1/ingest/start", json={"book_id": book_id})
+    assert client.get(f"/api/v1/books/{book_id}").json()["answer_mode"] == "passages"
+    initial = client.post(
+        "/api/v1/query", json={"book_id": book_id, "question": "Why?"}
+    )
+    assert initial.json()["answer"] == "UNKNOWN IN BOOK"
+    answer = client.post(
+        "/api/v1/query",
+        json={
+            "book_id": book_id,
+            "question": "Why?",
+            "history": [{"user": "What helps plants grow?", "assistant": "Water."}],
+            "options": {"style": "detailed"},
+        },
+    ).json()
+    assert answer["style_score"] == "passages"
+    assert len(answer["source_details"]) == 1
+    assert any("What helps plants grow?" in search for search in searches)
 
 
 def test_failed_ingest_can_be_retried_without_duplicate_chunks(

@@ -31,3 +31,9 @@ export async function api(path, options = {}) {
 
 export const statusLabels = { uploaded: 'Waiting to process', parsing: 'Reading your book', chunking: 'Organizing passages', embedding: 'Preparing for questions', ready: 'Ready to read', error: 'Needs attention' }
 export const processing = status => ['parsing', 'chunking', 'embedding'].includes(status)
+
+export function passageLocation(passage) {
+  const chapter = passage.chapter ? `Chapter ${passage.chapter}` : ''
+  const location = passage.start_loc?.replace(/^word_/, 'Word ')
+  return [chapter, location].filter(Boolean).join(' · ') || 'Book passage'
+}

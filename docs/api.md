@@ -9,6 +9,12 @@ is served at `/docs`.
 | POST   | `/api/v1/ingest/start`  | Process an uploaded book           |
 | GET    | `/api/v1/ingest/status` | Processing status                  |
 | GET    | `/api/v1/books`         | List books                         |
+| GET    | `/api/v1/books/{id}`    | Get book metadata and answer mode |
+| GET    | `/api/v1/books/{id}/history` | Read saved conversation turns |
+| GET    | `/api/v1/books/{id}/passages` | Browse or search book passages |
+| GET    | `/api/v1/books/{id}/passages/{chunk_id}` | Read a full passage |
+| PUT    | `/api/v1/books/{id}/passages/{chunk_id}/highlight` | Save or update a highlight and note |
+| DELETE | `/api/v1/books/{id}/passages/{chunk_id}/highlight` | Remove a highlight |
 | POST   | `/api/v1/query`         | Ask a question about a book        |
 | POST   | `/api/v1/feedback`      | Rate an answer                     |
 | POST   | `/api/v1/delete_book`   | Delete a book and its data         |
@@ -51,6 +57,8 @@ Check progress with `GET /api/v1/ingest/status?book_id=3f0c...`. The status is o
 ## Ask a question
 
 The book must be `ready`. `history` (up to 10 turns) and `options` are optional.
+Pass a stable UUID v4 as `request_id` to reuse the saved answer when retrying the same question.
+Pick `concise`, `detailed`, or `voice` for generated answers.
 
 ```sh
 curl -X POST http://localhost:8000/api/v1/query \
@@ -65,7 +73,8 @@ curl -X POST http://localhost:8000/api/v1/query \
 
 ```json
 {
-  "answer": "The main theme is...",
+  "query_id": "4bab6858-12c2-4bd5-a77b-dbbda23a11ff",
+  "answer": "The main theme is... [1]",
   "confidence": 0.85,
   "style_score": "interpretive",
   "sources": ["9a1b..."],
@@ -78,8 +87,26 @@ curl -X POST http://localhost:8000/api/v1/query \
 }
 ```
 
-When the book does not support an answer, `answer` is `UNKNOWN IN BOOK` and `sources`
-is empty.
+Inline citation numbers refer to the order in `sources`. When the book does
+not support an answer, `answer` is `UNKNOWN IN BOOK` and `sources` is empty.
+Without an OpenAI key the service returns passage matches with `style_score`
+set to `passages`.
+
+## Resume a conversation
+
+`GET /api/v1/books/{id}/history` returns up to 20 recent turns in chronological
+order. Each includes `query_id`, `question`, `created_at`, and the saved `response`.
+For earlier turns, pass the response’s `next_cursor` as `before`. Use `limit`
+to request 1 to 50 turns.
+
+## Read and save passages
+
+`GET /api/v1/books/{id}/passages` returns `passages` in reading order and a
+`next_offset` when more are available. Pass `q` to match a literal word or
+phrase, `saved=true` to list highlights, and `limit` from 1 to 30 to change page size.
+Passages include the full indexed text, original word offsets, and a highlight
+with its note when saved. Send `{"note":"My note"}` to the highlight URL with
+`PUT` to save or update it. An empty note saves the passage on its own.
 
 ## Rate an answer
 
@@ -89,8 +116,7 @@ curl -X POST http://localhost:8000/api/v1/feedback \
   -d '{"query_id": "...", "feedback": "up", "comment": "Helpful"}'
 ```
 
-Known gap: the query response does not yet return `query_id`, so API clients cannot
-use this endpoint.
+Use the `query_id` returned by the query response or conversation history.
 
 ## Delete a book
 

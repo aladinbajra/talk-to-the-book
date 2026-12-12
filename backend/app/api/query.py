@@ -5,12 +5,17 @@ Query endpoint for asking questions about books.
 import logging
 import time
 import uuid
-from typing import Any, Dict, List, Literal, Optional
+from datetime import datetime, timezone
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import Query as Param
+from pydantic import UUID4, BaseModel, ConfigDict, Field
+from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.books import require_book
 from app.core.metrics import (
     average_confidence_gauge,
     query_count_total,
@@ -39,12 +44,14 @@ class QueryRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     book_id: str
     user_id: Optional[str] = None
+    request_id: Optional[UUID4] = None
     question: str = Field(min_length=1, max_length=4000)
     history: Optional[List[ConversationTurn]] = Field(default=None, max_length=10)
     options: Optional[QueryOptions] = None
 
 
 class QueryResponse(BaseModel):
+    query_id: str
     answer: str
     confidence: float
     style_score: str
@@ -52,6 +59,59 @@ class QueryResponse(BaseModel):
     source_details: List[Dict[str, Any]] = Field(default_factory=list)
     explanation: str
     notes: Optional[str] = None
+
+
+@router.get("/books/{book_id}/history")
+def book_history(
+    book_id: str,
+    before: Annotated[str | None, Param(max_length=64)] = None,
+    limit: Annotated[int, Param(ge=1, le=50)] = 20,
+    db: Session = Depends(get_db),
+):
+    require_book(db, book_id)
+    history = db.query(Query).filter(Query.book_id == book_id)
+    if before:
+        anchor = db.get(Query, before)
+        if anchor is None or anchor.book_id != book_id:
+            raise HTTPException(status_code=404, detail="History page not found")
+        timestamp = (
+            select(Query.created_at).where(Query.query_id == before).scalar_subquery()
+        )
+        history = history.filter(
+            or_(
+                Query.created_at < timestamp,
+                and_(Query.created_at == timestamp, Query.query_id < before),
+            )
+        )
+    rows = (
+        history.order_by(Query.created_at.desc(), Query.query_id.desc())
+        .limit(limit + 1)
+        .all()
+    )
+    return {
+        "turns": [
+            {
+                "query_id": row.query_id,
+                "question": row.question,
+                "created_at": row.created_at,
+                "response": row.response,
+            }
+            for row in reversed(rows[:limit])
+        ],
+        "next_cursor": rows[limit - 1].query_id if len(rows) > limit else None,
+    }
+
+
+def recorded_answer(record, request):
+    if (
+        record.book_id != request.book_id
+        or record.question != request.question
+        or record.user_id != request.user_id
+    ):
+        raise HTTPException(
+            status_code=409, detail="This question ID is already in use."
+        )
+    return dict(record.response, query_id=record.query_id)
 
 
 @router.post("/query", response_model=QueryResponse)
@@ -72,7 +132,11 @@ async def query_book(request: QueryRequest, db: Session = Depends(get_db)):
             detail=f"Book not ready. Current status: {book.ingest_status}",
         )
 
-    # Process query
+    query_id = str(request.request_id or uuid.uuid4())
+    prior = db.get(Query, query_id) if request.request_id else None
+    if prior is not None:
+        return recorded_answer(prior, request)
+
     query_service = QueryService()
 
     try:
@@ -82,7 +146,11 @@ async def query_book(request: QueryRequest, db: Session = Depends(get_db)):
             book_id=request.book_id,
             question=request.question,
             history=[turn.model_dump() for turn in request.history or []],
-            options=request.options.model_dump() if request.options else {},
+            options=(
+                request.options.model_dump(exclude_unset=True)
+                if request.options
+                else {}
+            ),
         )
         retrieval_time = time.time() - retrieval_start
 
@@ -102,8 +170,6 @@ async def query_book(request: QueryRequest, db: Session = Depends(get_db)):
                 response["confidence"]
             )
 
-        # Save query to database
-        query_id = str(uuid.uuid4())
         query_record = Query(
             query_id=query_id,
             book_id=request.book_id,
@@ -113,12 +179,21 @@ async def query_book(request: QueryRequest, db: Session = Depends(get_db)):
             confidence=response.get("confidence", 0.0),
             answer_type=response.get("style_score", "factual"),
             source_chunk_ids=response.get("sources", []),
+            created_at=datetime.now(timezone.utc),
         )
         db.add(query_record)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            prior = db.get(Query, query_id)
+            if prior is None:
+                raise
+            return recorded_answer(prior, request)
 
-        return response
-
+        return dict(response, query_id=query_id)
+    except HTTPException:
+        raise
     except Exception as e:
         query_count_total.labels(book_id=request.book_id, status="error").inc()
         db.rollback()
